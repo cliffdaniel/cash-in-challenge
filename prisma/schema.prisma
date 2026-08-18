@@ -1,0 +1,75 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model CashInOperation {
+  id                String       @id @default(uuid()) @db.Uuid
+  idempotencyKey    String       @unique @map("idempotency_key") @db.Uuid
+  requestHash       String       @map("request_hash")
+  userId            String       @map("user_id")
+  amount            Decimal      @db.Decimal(18, 2)
+  currency          String       @db.Char(3)
+  paymentMethod     String       @map("payment_method")
+  status            CashInStatus @default(CREATED)
+  providerReference String?      @map("provider_reference")
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ledgerEntry       LedgerEntry?
+  webhookEvents     WebhookEvent[]
+
+  @@map("cash_in_operations")
+}
+
+model Wallet {
+  id            String        @id @default(uuid()) @db.Uuid
+  userId        String        @map("user_id")
+  currency      String        @db.Char(3)
+  balance       Decimal       @default(0) @db.Decimal(18, 2)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ledgerEntries LedgerEntry[]
+
+  @@unique([userId, currency])
+  @@map("wallets")
+}
+
+model LedgerEntry {
+  id          String          @id @default(uuid()) @db.Uuid
+  operationId String          @unique @map("operation_id") @db.Uuid
+  walletId    String          @map("wallet_id") @db.Uuid
+  amount      Decimal         @db.Decimal(18, 2)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  operation   CashInOperation @relation(fields: [operationId], references: [id])
+  wallet      Wallet          @relation(fields: [walletId], references: [id])
+
+  @@map("ledger_entries")
+}
+
+model WebhookEvent {
+  id                String          @id @default(uuid()) @db.Uuid
+  providerEventId   String          @unique @map("provider_event_id")
+  operationId       String          @map("operation_id") @db.Uuid
+  eventType         String          @map("event_type")
+  providerReference String?         @map("provider_reference")
+  payload           Json            @db.JsonB
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  operation         CashInOperation @relation(fields: [operationId], references: [id])
+
+  @@map("webhook_events")
+}
+
+enum CashInStatus {
+  CREATED
+  PROCESSING
+  PENDING_PROVIDER
+  COMPLETED
+  FAILED
+
+  @@map("cash_in_status")
+}
